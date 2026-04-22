@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Guest {
+  id                      String   @id @default(uuid())
+  name                    String
+  phone_number            String
+  email                   String?
+  invited_to_engagement   Boolean  @default(false)
+  invited_to_ceremony     Boolean  @default(false)
+  invited_to_reception    Boolean  @default(false)
+  unique_token            String   @unique
+  created_at              DateTime @default(now())
+
+  rsvps                   RSVP[]
+
+  @@map("guests")
+}
+
+model Event {
+  id                    String   @id @default(uuid())
+  name                  String
+  slug                  String   @unique
+  date                  DateTime
+  time                  String
+  location              String
+  location_release_date DateTime
+  description           String
+  dress_code            String?
+  cover_image           String?
+
+  rsvps                 RSVP[]
+
+  @@map("events")
+}
+
+model RSVP {
+  id              String   @id @default(uuid())
+  guest_id        String
+  event_id        String
+  attending       Boolean
+  plus_one        Boolean  @default(false)
+  plus_one_name   String?
+  dietary_notes   String?
+  submitted_at    DateTime @default(now())
+
+  guest           Guest    @relation(fields: [guest_id], references: [id], onDelete: Cascade)
+  event           Event    @relation(fields: [event_id], references: [id], onDelete: Cascade)
+
+  @@unique([guest_id, event_id])
+  @@map("rsvps")
+}
