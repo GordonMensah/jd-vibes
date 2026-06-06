@@ -64,9 +64,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
         {/* Divider */}
         <div className="mt-10 flex items-center gap-3">
           <div className="flex-1 h-px bg-rose-100" />
-          <span className="text-xs tracking-widest uppercase text-rose-300">
-            J &amp; D
-          </span>
+          <img src="/jd-logo.png" alt="J & D" style={{ width: '36px', height: '36px', objectFit: 'contain', borderRadius: '50%', opacity: 0.8 }} />
           <div className="flex-1 h-px bg-rose-100" />
         </div>
       </div>

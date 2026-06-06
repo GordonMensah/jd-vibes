@@ -1,19 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Calendar,
-  Clock,
-  MapPin,
-  Shirt,
-  ChevronLeft,
-  CheckCircle2,
-  Edit3,
-  Loader2,
-  PartyPopper,
-} from 'lucide-react';
+import Link from 'next/link';
 
 interface EventDetails {
   id: string;
@@ -30,56 +20,55 @@ interface EventDetails {
 
 interface RsvpData {
   status: 'confirmed' | 'declined' | 'pending' | null;
-  plus_one: boolean;
   dietary_notes?: string;
-}
-
-function Countdown({ targetDate }: { targetDate: Date }) {
-  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-
-  useEffect(() => {
-    const calc = () => {
-      const diff = targetDate.getTime() - Date.now();
-      if (diff <= 0) return setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-      setTimeLeft({ days, hours, minutes, seconds });
-    };
-    calc();
-    const id = setInterval(calc, 1000);
-    return () => clearInterval(id);
-  }, [targetDate]);
-
-  return (
-    <div className="flex items-center justify-center gap-3 mt-4">
-      {[
-        { label: 'Days', value: timeLeft.days },
-        { label: 'Hrs', value: timeLeft.hours },
-        { label: 'Min', value: timeLeft.minutes },
-        { label: 'Sec', value: timeLeft.seconds },
-      ].map(({ label, value }, i) => (
-        <div key={i} className="flex flex-col items-center">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-bold font-playfair text-white"
-            style={{ background: 'linear-gradient(135deg, #EC4899, #BE185D)' }}
-          >
-            {String(value).padStart(2, '0')}
-          </div>
-          <span className="text-xs text-gray-400 font-lato mt-1 tracking-widest uppercase">{label}</span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function formatDate(dateStr: string) {
   const d = new Date(dateStr);
-  return d.toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return d.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 }
 
-export default function EventPage({ params }: { params: { slug: string } }) {
+function GoldDivider() {
+  return (
+    <div style={{ width: '60px', height: '1px', background: 'rgba(212,175,55,0.4)', margin: '0 auto' }} />
+  );
+}
+
+function buildGoogleCalendarUrl(event: { name: string; date: string; time: string; address?: string; description?: string }) {
+  // Parse date + time into a Date object
+  const parseDateTime = (date: string, time: string) => {
+    const d = new Date(date);
+    const match = time.match(/(\d+):(\d+)\s*(AM|PM)/i);
+    if (match) {
+      let hours = parseInt(match[1]);
+      const minutes = parseInt(match[2]);
+      const meridiem = match[3].toUpperCase();
+      if (meridiem === 'PM' && hours !== 12) hours += 12;
+      if (meridiem === 'AM' && hours === 12) hours = 0;
+      d.setHours(hours, minutes, 0, 0);
+    }
+    return d;
+  };
+  const fmt = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const start = parseDateTime(event.date, event.time);
+  const end = new Date(start.getTime() + 3 * 60 * 60 * 1000); // +3 hours
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Joseph & Danielle — ${event.name}`,
+    dates: `${fmt(start)}/${fmt(end)}`,
+    location: event.address || '',
+    details: event.description || 'You are cordially invited to celebrate with Joseph & Danielle.',
+  });
+  return `https://www.google.com/calendar/render?${params.toString()}`;
+}
+
+function EventPageInner({ slug }: { slug: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const guestId = searchParams.get('guestId') || '';
@@ -88,19 +77,17 @@ export default function EventPage({ params }: { params: { slug: string } }) {
   const [rsvp, setRsvp] = useState<RsvpData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Form state
   const [attending, setAttending] = useState<boolean | null>(null);
-  const [plusOne, setPlusOne] = useState(false);
-  const [dietaryNotes, setDietaryNotes] = useState('');
+  const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [editMode, setEditMode] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
       const [eventRes, rsvpRes] = await Promise.all([
-        fetch(`/api/event/${params.slug}?guestId=${guestId}`),
-        fetch(`/api/rsvp?guestId=${guestId}&eventSlug=${params.slug}`),
+        fetch(`/api/event/${slug}?guestId=${guestId}`),
+        fetch(`/api/rsvp?guestId=${guestId}&eventSlug=${slug}`),
       ]);
       if (eventRes.ok) setEvent(await eventRes.json());
       if (rsvpRes.ok) {
@@ -108,22 +95,19 @@ export default function EventPage({ params }: { params: { slug: string } }) {
         setRsvp(rsvpData);
         if (rsvpData.status === 'confirmed') {
           setAttending(true);
-          setPlusOne(rsvpData.plus_one);
-          setDietaryNotes(rsvpData.dietary_notes || '');
+          setNotes(rsvpData.dietary_notes || '');
         } else if (rsvpData.status === 'declined') {
           setAttending(false);
         }
       }
     } catch {
-      // silent — handled via empty state
+      // silent
     } finally {
       setLoading(false);
     }
-  }, [params.slug, guestId]);
+  }, [slug, guestId]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,23 +117,13 @@ export default function EventPage({ params }: { params: { slug: string } }) {
       await fetch('/api/rsvp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guestId,
-          eventSlug: params.slug,
-          attending,
-          plus_one: attending ? plusOne : false,
-          dietary_notes: attending ? dietaryNotes : '',
-        }),
+        body: JSON.stringify({ guestId, eventSlug: slug, attending, plus_one: false, dietary_notes: notes }),
       });
-      setConfirmed(true);
+      setSubmitted(true);
       setEditMode(false);
-      setRsvp({
-        status: attending ? 'confirmed' : 'declined',
-        plus_one: plusOne,
-        dietary_notes: dietaryNotes,
-      });
+      setRsvp({ status: attending ? 'confirmed' : 'declined', dietary_notes: notes });
     } catch {
-      // handle error silently for now
+      // silent
     } finally {
       setSubmitting(false);
     }
@@ -157,27 +131,23 @@ export default function EventPage({ params }: { params: { slug: string } }) {
 
   if (loading) {
     return (
-      <div
-        className="min-h-screen flex items-center justify-center"
-        style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-      >
-        <Loader2 size={40} className="text-rose-400 animate-spin" />
+      <div className="min-h-screen flex items-center justify-center">
+        <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}>
+          <svg width="36" height="36" viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="16" stroke="rgba(212,175,55,0.3)" strokeWidth="2"/>
+            <path d="M20 4 A16 16 0 0 1 36 20" stroke="#d4af37" strokeWidth="2" strokeLinecap="round"/>
+          </svg>
+        </motion.div>
       </div>
     );
   }
 
   if (!event) {
     return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center px-4"
-        style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-      >
-        <p className="font-lato text-gray-500 mb-4">Event not found.</p>
-        <button
-          onClick={() => router.back()}
-          className="px-6 py-3 rounded-full text-white font-lato text-sm"
-          style={{ background: 'linear-gradient(135deg, #EC4899, #BE185D)' }}
-        >
+      <div className="min-h-screen flex flex-col items-center justify-center px-4">
+        <p className="mb-4" style={{ color: '#e8d5b7', fontFamily: 'var(--font-lato)' }}>Event not found.</p>
+        <button onClick={() => router.back()} className="px-6 py-3 rounded-full text-sm tracking-widest uppercase"
+          style={{ border: '1px solid rgba(212,175,55,0.4)', color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
           Go Back
         </button>
       </div>
@@ -185,387 +155,350 @@ export default function EventPage({ params }: { params: { slug: string } }) {
   }
 
   const locationReleased = Date.now() >= new Date(event.location_release_date).getTime();
+  const isCeremony = event.slug === 'ceremony';
   const hasRsvpd = rsvp && rsvp.status && rsvp.status !== 'pending';
-  const showForm = !hasRsvpd || editMode;
+  const showForm = (!hasRsvpd || editMode) && !submitted && !isCeremony;
 
   return (
-    <main
-      className="min-h-screen pb-16 relative overflow-hidden"
-      style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-    >
-      {/* Background pattern */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.04]">
-        <svg className="w-full h-full" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <pattern id="event-floral" x="0" y="0" width="120" height="120" patternUnits="userSpaceOnUse">
-              <g transform="translate(60,60)">
-                {[0,60,120,180,240,300].map((angle, i) => (
-                  <ellipse
-                    key={i}
-                    cx={Math.cos((angle * Math.PI) / 180) * 18}
-                    cy={Math.sin((angle * Math.PI) / 180) * 18}
-                    rx="11" ry="6"
-                    fill="#EC4899"
-                    transform={`rotate(${angle}, ${Math.cos((angle * Math.PI) / 180) * 18}, ${Math.sin((angle * Math.PI) / 180) * 18})`}
-                  />
-                ))}
-                <circle cx="0" cy="0" r="6" fill="#FBBF24" />
-              </g>
-            </pattern>
-          </defs>
-          <rect width="600" height="900" fill="url(#event-floral)" />
-        </svg>
-      </div>
+    <main className="relative min-h-screen pb-20 overflow-hidden">
+      <div className="fixed inset-0 pointer-events-none" style={{
+        background: 'radial-gradient(ellipse 90% 90% at 50% 40%, transparent 50%, rgba(10,2,5,0.45) 100%)',
+        zIndex: 0,
+      }}/>
 
-      {/* Back button */}
-      <div className="relative z-10 px-4 pt-6 max-w-2xl mx-auto">
-        <button
-          onClick={() => router.push(`/dashboard/${guestId}`)}
-          className="flex items-center gap-2 text-rose-400 font-lato text-sm font-semibold hover:text-rose-500 transition-colors"
-        >
-          <ChevronLeft size={18} />
-          Back to Dashboard
-        </button>
-      </div>
+      <div className="relative z-10 max-w-xl mx-auto px-5 pt-8">
 
-      {/* Event hero card */}
-      <div className="relative z-10 px-4 mt-4 max-w-2xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7 }}
-          className="bg-white rounded-3xl overflow-hidden"
-          style={{ boxShadow: '0 4px 40px rgba(190,24,93,0.1)' }}
+        {/* Back link */}
+        <Link
+          href={`/dashboard/${guestId}`}
+          className="inline-flex items-center gap-1.5 text-xs tracking-widest uppercase mb-10 transition-opacity hover:opacity-70"
+          style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}
         >
-          {/* Gradient hero band */}
-          <div
-            className="px-6 pt-8 pb-6 relative overflow-hidden"
-            style={{ background: 'linear-gradient(135deg, #FDE8EE 0%, #FAF0E6 100%)' }}
-          >
-            {/* Decorative floral in corner */}
-            <div className="absolute top-0 right-0 opacity-20 pointer-events-none">
-              <svg width="120" height="120" viewBox="0 0 120 120" fill="none">
-                <g transform="translate(80,20)">
-                  {[0,45,90,135,180,225,270,315].map((angle, i) => (
-                    <ellipse
-                      key={i}
-                      cx={Math.cos((angle * Math.PI) / 180) * 20}
-                      cy={Math.sin((angle * Math.PI) / 180) * 20}
-                      rx="13" ry="7"
-                      fill="#EC4899"
-                      transform={`rotate(${angle}, ${Math.cos((angle * Math.PI) / 180) * 20}, ${Math.sin((angle * Math.PI) / 180) * 20})`}
-                    />
-                  ))}
-                  <circle cx="0" cy="0" r="7" fill="#FBBF24" />
-                </g>
-              </svg>
+          &#8592; Back to Invitation
+        </Link>
+
+        {/* Page title */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}
+          className="text-center mb-8">
+          <p className="text-xs tracking-[0.3em] uppercase mb-3"
+            style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>
+            You are invited
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-bold mb-4"
+            style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8' }}>
+            {event.name}
+          </h1>
+          <GoldDivider />
+        </motion.div>
+
+        {/* Details card */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.15 }}
+          className="rounded-2xl overflow-hidden mb-5"
+          style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(212,175,55,0.22)', backdropFilter: 'blur(14px)' }}>
+          <div style={{ height: '2px', background: 'linear-gradient(90deg, transparent, #d4af37, transparent)' }}/>
+          <div className="p-7 space-y-7">
+
+            {/* Date & Time */}
+            <div>
+              <p className="text-xs tracking-widest uppercase mb-2"
+                style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Date &amp; Time</p>
+              <p style={{ color: '#f5f0e8', fontFamily: 'var(--font-playfair)', fontSize: '1.05rem', lineHeight: 1.5 }}>
+                {formatDate(event.date)}
+              </p>
+              <p className="mt-1" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)', fontSize: '0.875rem' }}>
+                {event.time}
+              </p>
             </div>
 
-            <p className="text-xs text-rose-400 font-lato tracking-[0.25em] uppercase font-semibold mb-2">
-              You&apos;re invited
-            </p>
-            <h1 className="font-playfair text-3xl font-bold text-gray-800 mb-4">{event.name}</h1>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <Calendar size={15} className="text-rose-400 flex-shrink-0" />
-                <span className="text-gray-600 font-lato text-sm">{formatDate(event.date)}</span>
-              </div>
-              {event.time && (
-                <div className="flex items-center gap-2.5">
-                  <Clock size={15} className="text-rose-400 flex-shrink-0" />
-                  <span className="text-gray-600 font-lato text-sm">{event.time}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="px-6 py-5 space-y-5">
-            {/* Description */}
-            {event.description && (
-              <div>
-                <h3 className="font-playfair text-base font-bold text-gray-700 mb-1.5">About this Event</h3>
-                <p className="text-gray-500 font-lato text-sm leading-relaxed">{event.description}</p>
-              </div>
-            )}
-
-            {/* Dress code */}
-            {event.dress_code && (
-              <div className="flex items-start gap-3 p-4 rounded-2xl" style={{ background: '#FDF6F0' }}>
-                <Shirt size={18} className="text-amber-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-semibold text-gray-400 font-lato tracking-widest uppercase mb-0.5">Dress Code</p>
-                  <p className="text-gray-700 font-lato text-sm">{event.dress_code}</p>
-                </div>
-              </div>
-            )}
+            <div style={{ height: '1px', background: 'rgba(212,175,55,0.12)' }}/>
 
             {/* Location */}
-            <div className="p-4 rounded-2xl border-2 border-dashed border-rose-100">
-              <div className="flex items-start gap-3">
-                <MapPin size={18} className="text-rose-400 flex-shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-xs font-semibold text-gray-400 font-lato tracking-widest uppercase mb-1">Location</p>
-                  {!locationReleased ? (
-                    <div>
-                      <p className="text-gray-600 font-lato text-sm">
-                        📍 Location will be revealed 2 days before the event
-                      </p>
-                      <Countdown targetDate={new Date(event.location_release_date)} />
-                    </div>
-                  ) : (
-                    <div>
-                      <p className="text-gray-700 font-lato text-sm mb-3">{event.address}</p>
-                      {event.google_maps_url && (
-                        <a
-                          href={event.google_maps_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-lato font-semibold"
-                          style={{ background: 'linear-gradient(135deg, #FBBF24, #F59E0B)', boxShadow: '0 4px 12px rgba(251,191,36,0.3)' }}
-                        >
-                          <MapPin size={14} />
-                          Open in Google Maps
-                        </a>
-                      )}
-                    </div>
+            <div>
+              <p className="text-xs tracking-widest uppercase mb-2"
+                style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Location</p>
+              {isCeremony ? (
+                <p style={{ color: '#f5f0e8', fontFamily: 'var(--font-playfair)', fontSize: '1.05rem' }}>Portugal</p>
+              ) : locationReleased ? (
+                <div>
+                  <p className="mb-4" style={{ color: '#f5f0e8', fontFamily: 'var(--font-playfair)', fontSize: '1.05rem', lineHeight: 1.5 }}>
+                    {event.address}
+                  </p>
+                  {event.google_maps_url && (
+                    <a href={event.google_maps_url} target="_blank" rel="noopener noreferrer"
+                      className="inline-block text-xs tracking-widest uppercase font-semibold transition-opacity hover:opacity-80"
+                      style={{
+                        background: 'linear-gradient(135deg, #d4af37 0%, #b8922a 100%)',
+                        color: '#2d0a11',
+                        padding: '9px 20px',
+                        borderRadius: '999px',
+                        fontFamily: 'var(--font-lato)',
+                      }}>
+                      Open in Maps
+                    </a>
                   )}
                 </div>
-              </div>
+              ) : (
+                <p style={{ color: '#c9a882', fontFamily: 'var(--font-lato)', fontSize: '0.875rem', fontStyle: 'italic', lineHeight: 1.6 }}>
+                  The exact location will be revealed two days before the event.
+                </p>
+              )}
             </div>
+
+            {/* Dress code */}
+            {event.dress_code && !isCeremony && (
+              <>
+                <div style={{ height: '1px', background: 'rgba(212,175,55,0.12)' }}/>
+                <div>
+                  <p className="text-xs tracking-widest uppercase mb-2"
+                    style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Dress Code</p>
+                  <p style={{ color: '#f5f0e8', fontFamily: 'var(--font-playfair)', fontSize: '1.05rem', lineHeight: 1.5 }}>
+                    {event.dress_code}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {/* Description */}
+            {event.description && (
+              <>
+                <div style={{ height: '1px', background: 'rgba(212,175,55,0.12)' }}/>
+                <p style={{ color: '#c9a882', fontFamily: 'var(--font-lato)', fontSize: '0.875rem', lineHeight: 1.75 }}>
+                  {event.description}
+                </p>
+              </>
+            )}
+
+            {/* Outfit inspiration image — reception only */}
+            {event.slug === 'reception' && (
+              <>
+                <div style={{ height: '1px', background: 'rgba(212,175,55,0.12)' }}/>
+                <div>
+                  <p className="text-xs tracking-widest uppercase mb-4"
+                    style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Outfit Inspiration</p>
+                  <img
+                    src="/outfit-reception.jpg"
+                    alt="Outfit Inspiration"
+                    className="w-full rounded-xl"
+                    style={{ border: '1px solid rgba(212,175,55,0.2)' }}
+                  />
+                </div>
+              </>
+            )}
           </div>
         </motion.div>
 
-        {/* RSVP Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.2 }}
-          className="mt-5 bg-white rounded-3xl overflow-hidden"
-          style={{ boxShadow: '0 4px 40px rgba(190,24,93,0.08)' }}
-        >
-          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg, #FBBF24, #EC4899, #F9A8D4)' }} />
+        {/* Wedding ceremony TBC box */}
+        {isCeremony && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.3 }}
+            className="rounded-2xl p-7 text-center mb-5"
+            style={{ background: 'rgba(212,175,55,0.06)', border: '1px solid rgba(212,175,55,0.18)', backdropFilter: 'blur(14px)' }}>
+            <p className="text-xs tracking-widest uppercase mb-3"
+              style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Further Details</p>
+            <p style={{ color: '#e8d5b7', fontFamily: 'var(--font-playfair)', fontSize: '1.1rem', lineHeight: 1.7 }}>
+              Details of the wedding ceremony will be communicated to you in due course.
+            </p>
+          </motion.div>
+        )}
 
-          <div className="px-6 py-7">
-            {/* Confirmed / show existing RSVP */}
-            <AnimatePresence mode="wait">
-              {confirmed && (
-                <motion.div
-                  key="confirmed"
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="text-center py-4"
-                >
-                  <motion.div
-                    animate={{ rotate: [0, -10, 10, -6, 6, 0] }}
-                    transition={{ duration: 0.7, delay: 0.1 }}
-                    className="flex justify-center mb-3"
-                  >
-                    <PartyPopper size={48} className="text-amber-400" />
-                  </motion.div>
-                  <h3 className="font-playfair text-2xl font-bold text-gray-800 mb-2">
-                    You&apos;re confirmed for {event.name}! 🎉
-                  </h3>
-                  <p className="text-gray-500 font-lato text-sm">
-                    We&apos;re so excited to celebrate with you. See you there!
-                  </p>
-                  <button
-                    onClick={() => { setEditMode(true); setConfirmed(false); }}
-                    className="mt-5 flex items-center gap-1.5 mx-auto text-rose-400 text-sm font-lato font-semibold underline underline-offset-2"
-                  >
-                    <Edit3 size={14} /> Edit my response
-                  </button>
-                </motion.div>
-              )}
+        {/* RSVP section */}
+        {!isCeremony && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.3 }}
+            className="rounded-2xl overflow-hidden mb-5"
+            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(212,175,55,0.22)', backdropFilter: 'blur(14px)' }}>
+            <div style={{ height: '2px', background: 'linear-gradient(90deg, transparent, #d4af37, transparent)' }}/>
+            <div className="p-7">
+              <AnimatePresence mode="wait">
 
-              {!confirmed && hasRsvpd && !editMode && (
-                <motion.div key="existing" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <CheckCircle2 size={22} className={rsvp?.status === 'confirmed' ? 'text-green-500' : 'text-gray-400'} />
-                    <h3 className="font-playfair text-xl font-bold text-gray-800">Your RSVP</h3>
-                  </div>
-                  <div
-                    className="flex items-center gap-3 p-4 rounded-2xl mb-4"
-                    style={{ background: rsvp?.status === 'confirmed' ? '#F0FDF4' : '#F9FAFB' }}
-                  >
-                    <span
-                      className={`w-3 h-3 rounded-full ${rsvp?.status === 'confirmed' ? 'bg-green-500' : 'bg-gray-400'}`}
-                    />
-                    <span className="font-lato font-semibold text-gray-700">
-                      {rsvp?.status === 'confirmed' ? '✅ Attending' : '❌ Not Attending'}
-                    </span>
-                  </div>
-                  {rsvp?.status === 'confirmed' && rsvp.plus_one && (
-                    <p className="text-sm text-gray-500 font-lato mb-4">👫 Bringing a plus one</p>
-                  )}
-                  {rsvp?.dietary_notes && (
-                    <p className="text-sm text-gray-500 font-lato mb-4">🥗 Dietary notes: {rsvp.dietary_notes}</p>
-                  )}
-                  <button
-                    onClick={() => setEditMode(true)}
-                    className="flex items-center gap-1.5 text-rose-400 text-sm font-lato font-semibold underline underline-offset-2"
-                  >
-                    <Edit3 size={14} /> Change my response
-                  </button>
-                </motion.div>
-              )}
-
-              {!confirmed && showForm && (
-                <motion.form
-                  key="form"
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  onSubmit={handleSubmit}
-                  className="space-y-6"
-                >
-                  {editMode && (
-                    <button
-                      type="button"
-                      onClick={() => setEditMode(false)}
-                      className="flex items-center gap-1.5 text-gray-400 text-xs font-lato mb-2"
-                    >
-                      <ChevronLeft size={14} /> Cancel edit
+                {/* Already RSVP'd, not editing */}
+                {hasRsvpd && !editMode && !submitted && (
+                  <motion.div key="existing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5 text-center">
+                    <p className="text-xs tracking-widest uppercase"
+                      style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Your Response</p>
+                    <p style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8', fontSize: '1.2rem' }}>
+                      {rsvp?.status === 'confirmed' ? 'Yes, I will be there.' : 'Unable to attend.'}
+                    </p>
+                    {rsvp?.dietary_notes && (
+                      <p style={{ color: '#c9a882', fontFamily: 'var(--font-lato)', fontSize: '0.875rem' }}>
+                        {rsvp.dietary_notes}
+                      </p>
+                    )}
+                    <GoldDivider />
+                    {rsvp?.status === 'confirmed' && (
+                      <a
+                        href={buildGoogleCalendarUrl(event)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 w-full text-xs tracking-widest uppercase font-semibold transition-opacity hover:opacity-70"
+                        style={{
+                          border: '1px solid rgba(212,175,55,0.4)',
+                          color: '#d4af37',
+                          padding: '12px 22px',
+                          borderRadius: '999px',
+                          fontFamily: 'var(--font-lato)',
+                        }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        Add to Google Calendar
+                      </a>
+                    )}
+                    <button onClick={() => setEditMode(true)}
+                      className="text-xs tracking-widest uppercase transition-opacity hover:opacity-70"
+                      style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}>
+                      Change Response
                     </button>
-                  )}
+                  </motion.div>
+                )}
 
-                  <div>
-                    <h3 className="font-playfair text-xl font-bold text-gray-800 mb-1">
-                      Will you attend {event.name}?
-                    </h3>
-                    <p className="text-xs text-gray-400 font-lato mb-4">Please confirm your attendance below.</p>
+                {/* Just submitted */}
+                {submitted && (
+                  <motion.div key="done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+                    className="text-center space-y-5 py-2">
+                    <p className="text-xs tracking-widest uppercase"
+                      style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>Confirmed</p>
+                    <p style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8', fontSize: '1.25rem' }}>
+                      Your response has been recorded.
+                    </p>
+                    <GoldDivider />
+                    {attending && (
+                      <a
+                        href={buildGoogleCalendarUrl(event)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 w-full text-xs tracking-widest uppercase font-semibold transition-opacity hover:opacity-70"
+                        style={{
+                          border: '1px solid rgba(212,175,55,0.4)',
+                          color: '#d4af37',
+                          padding: '12px 22px',
+                          borderRadius: '999px',
+                          fontFamily: 'var(--font-lato)',
+                        }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        Add to Google Calendar
+                      </a>
+                    )}
+                    <button onClick={() => { setSubmitted(false); setEditMode(true); }}
+                      className="text-xs tracking-widest uppercase transition-opacity hover:opacity-70"
+                      style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}>
+                      Change Response
+                    </button>
+                  </motion.div>
+                )}
+
+                {/* RSVP form */}
+                {showForm && (
+                  <motion.form key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onSubmit={handleSubmit} className="space-y-7">
+                    {editMode && (
+                      <button type="button" onClick={() => setEditMode(false)}
+                        className="text-xs tracking-widest uppercase transition-opacity hover:opacity-70"
+                        style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+                        &#8592; Cancel
+                      </button>
+                    )}
+
+                    <p className="text-xs tracking-widest uppercase text-center"
+                      style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>
+                      Confirm Attendance
+                    </p>
+
+                    <p className="text-center text-xs"
+                      style={{ color: '#c9a882', fontFamily: 'var(--font-lato)', fontStyle: 'italic', lineHeight: 1.6 }}>
+                      This invitation has been specially reserved for you. We kindly ask that no plus-ones, additional guests, or children accompany you.
+                    </p>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => setAttending(true)}
-                        className="py-5 rounded-2xl font-lato font-bold text-base border-2 transition-all"
-                        style={
-                          attending === true
-                            ? {
-                                background: 'linear-gradient(135deg, #EC4899, #BE185D)',
-                                color: '#fff',
-                                borderColor: 'transparent',
-                                boxShadow: '0 6px 20px rgba(236,72,153,0.35)',
-                              }
-                            : {
-                                background: '#FFF',
-                                color: '#EC4899',
-                                borderColor: '#F9A8D4',
-                              }
-                        }
-                      >
-                        <span className="block text-xl mb-1">🎉</span>
-                        Yes, I&apos;ll be there!
-                      </motion.button>
+                      <button type="button" onClick={() => setAttending(true)}
+                        className="py-5 rounded-xl text-sm font-semibold tracking-wide transition-all"
+                        style={attending === true ? {
+                          background: 'linear-gradient(135deg, #d4af37 0%, #b8922a 100%)',
+                          color: '#2d0a11', fontFamily: 'var(--font-lato)',
+                          border: '1px solid transparent',
+                          boxShadow: '0 4px 18px rgba(212,175,55,0.3)',
+                        } : {
+                          background: 'rgba(255,255,255,0.04)',
+                          color: '#e8d5b7', fontFamily: 'var(--font-lato)',
+                          border: '1px solid rgba(212,175,55,0.3)',
+                        }}>
+                        Yes, I will be there
+                      </button>
 
-                      <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => { setAttending(false); setPlusOne(false); setDietaryNotes(''); }}
-                        className="py-5 rounded-2xl font-lato font-bold text-base border-2 transition-all"
-                        style={
-                          attending === false
-                            ? {
-                                background: '#6B7280',
-                                color: '#fff',
-                                borderColor: 'transparent',
-                              }
-                            : {
-                                background: '#FFF',
-                                color: '#6B7280',
-                                borderColor: '#E5E7EB',
-                              }
-                        }
-                      >
-                        <span className="block text-xl mb-1">😔</span>
+                      <button type="button" onClick={() => { setAttending(false); setNotes(''); }}
+                        className="py-5 rounded-xl text-sm font-semibold tracking-wide transition-all"
+                        style={attending === false ? {
+                          background: 'rgba(70,15,25,0.7)',
+                          color: '#e8d5b7', fontFamily: 'var(--font-lato)',
+                          border: '1px solid rgba(160,40,60,0.5)',
+                        } : {
+                          background: 'rgba(255,255,255,0.04)',
+                          color: '#c9a882', fontFamily: 'var(--font-lato)',
+                          border: '1px solid rgba(212,175,55,0.18)',
+                        }}>
                         Unable to attend
-                      </motion.button>
+                      </button>
                     </div>
-                  </div>
 
-                  <AnimatePresence>
-                    {attending === true && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="space-y-4 overflow-hidden"
-                      >
-                        {/* Plus one toggle */}
-                        <div
-                          className="flex items-center justify-between p-4 rounded-2xl"
-                          style={{ background: '#FDF6F0' }}
-                        >
-                          <div>
-                            <p className="font-lato font-semibold text-gray-700 text-sm">Bringing a plus one?</p>
-                            <p className="text-xs text-gray-400 font-lato mt-0.5">Subject to availability</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setPlusOne(!plusOne)}
-                            className={`relative w-12 h-6 rounded-full transition-all ${plusOne ? 'bg-rose-400' : 'bg-gray-200'}`}
-                          >
-                            <span
-                              className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all ${plusOne ? 'left-7' : 'left-1'}`}
-                            />
-                          </button>
-                        </div>
-
-                        {/* Dietary notes */}
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-500 tracking-widest uppercase mb-2 font-lato">
-                            Dietary Requirements / Notes
+                    <AnimatePresence>
+                      {attending === true && (
+                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                          <label className="block text-xs tracking-widest uppercase mb-2"
+                            style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+                            Notes or Message for the Couple
                           </label>
-                          <textarea
-                            value={dietaryNotes}
-                            onChange={(e) => setDietaryNotes(e.target.value)}
-                            rows={3}
-                            placeholder="e.g. vegetarian, nut allergy, halal..."
-                            className="w-full px-4 py-3 border-2 border-rose-100 rounded-2xl text-gray-700 placeholder-gray-300 font-lato text-sm focus:outline-none focus:border-rose-300 resize-none"
-                            style={{ backgroundColor: '#FDF6F0' }}
+                          <textarea value={notes} onChange={(e) => setNotes(e.target.value)}
+                            rows={3} placeholder="Any notes or a message you would like to share..."
+                            className="w-full rounded-xl px-4 py-3 text-sm outline-none resize-none placeholder:opacity-30"
+                            style={{
+                              background: 'rgba(255,255,255,0.06)',
+                              border: '1px solid rgba(212,175,55,0.25)',
+                              color: '#f5f0e8', fontFamily: 'var(--font-lato)',
+                            }}
+                            onFocus={(e) => (e.currentTarget.style.borderColor = 'rgba(212,175,55,0.6)')}
+                            onBlur={(e) => (e.currentTarget.style.borderColor = 'rgba(212,175,55,0.25)')}
                           />
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
-                  <motion.button
-                    type="submit"
-                    disabled={attending === null || submitting}
-                    whileHover={{ scale: attending === null ? 1 : 1.02 }}
-                    whileTap={{ scale: attending === null ? 1 : 0.97 }}
-                    className="w-full py-4 rounded-2xl text-white font-lato font-bold text-base tracking-wide flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                    style={{
-                      background: 'linear-gradient(135deg, #EC4899 0%, #BE185D 60%, #F59E0B 100%)',
-                      boxShadow: '0 6px 24px rgba(236,72,153,0.3)',
-                    }}
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 size={18} className="animate-spin" />
-                        Submitting...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 size={18} />
-                        Confirm My RSVP
-                      </>
-                    )}
-                  </motion.button>
-                </motion.form>
-              )}
-            </AnimatePresence>
-          </div>
-        </motion.div>
+                    <button type="submit" disabled={attending === null || submitting}
+                      className="w-full py-4 rounded-full text-sm font-semibold tracking-widest uppercase transition-all hover:brightness-110 active:scale-95 disabled:opacity-40"
+                      style={{
+                        background: 'linear-gradient(135deg, #d4af37 0%, #b8922a 100%)',
+                        color: '#2d0a11', fontFamily: 'var(--font-lato)',
+                        boxShadow: '0 6px 24px rgba(212,175,55,0.25)',
+                      }}>
+                      {submitting ? 'Confirming...' : 'Confirm RSVP'}
+                    </button>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        )}
 
-        <p className="text-center text-xs text-gray-400 font-lato mt-8 tracking-widest uppercase">
-          ✦ Jade &amp; David · July 4, 2026 ✦
+        {/* Footer */}
+        <p className="text-center text-xs mt-8 tracking-widest uppercase"
+          style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}>
+          Joseph &amp; Danielle &nbsp;&middot;&nbsp; September 2026
         </p>
       </div>
     </main>
+  );
+}
+
+export default function EventPage({ params }: { params: { slug: string } }) {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}>
+          <svg width="36" height="36" viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="16" stroke="rgba(212,175,55,0.3)" strokeWidth="2"/>
+            <path d="M20 4 A16 16 0 0 1 36 20" stroke="#d4af37" strokeWidth="2" strokeLinecap="round"/>
+          </svg>
+        </motion.div>
+      </div>
+    }>
+      <EventPageInner slug={params.slug} />
+    </Suspense>
   );
 }

@@ -31,6 +31,7 @@ export async function GET(
       id: guest.id,
       name: guest.name,
       phone: guest.phone_number,
+      status: (guest as Record<string, unknown>).status ?? 'pending',
       events: invitedEvents.map((e) => {
         const rsvp = rsvpMap.get(e.id);
         const rsvp_status = rsvp

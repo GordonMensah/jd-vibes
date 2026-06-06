@@ -43,10 +43,10 @@ export async function GET(
       description: event.description,
       dress_code: event.dress_code,
       location_release_date: event.location_release_date.toISOString(),
-      // Only reveal location after release date
+      // Only reveal specific address after release date
       address: locationReleased ? event.location : null,
       google_maps_url: locationReleased
-        ? `https://maps.google.com/?q=${encodeURIComponent(event.location)}`
+        ? (event.google_maps_url ?? `https://maps.google.com/?q=${encodeURIComponent(event.location)}`)
         : null,
     });
   } catch (err) {

@@ -18,6 +18,7 @@ interface Guest {
   id: string;
   name: string;
   phone: string;
+  status?: string;
   events: Event[];
 }
 
@@ -82,27 +83,11 @@ export default function DashboardPage({ params }: { params: { guestId: string } 
 
   if (loading) {
     return (
-      <div
-        className="min-h-screen flex items-center justify-center"
-        style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-      >
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-        >
-          <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-            {[0,60,120,180,240,300].map((angle, i) => (
-              <ellipse
-                key={i}
-                cx={24 + Math.cos((angle * Math.PI) / 180) * 16}
-                cy={24 + Math.sin((angle * Math.PI) / 180) * 16}
-                rx="8" ry="5"
-                fill={i % 2 === 0 ? '#F9A8D4' : '#FBBF24'}
-                transform={`rotate(${angle}, ${24 + Math.cos((angle * Math.PI) / 180) * 16}, ${24 + Math.sin((angle * Math.PI) / 180) * 16})`}
-                opacity="0.8"
-              />
-            ))}
-            <circle cx="24" cy="24" r="6" fill="#EC4899" />
+      <div className="min-h-screen flex items-center justify-center">
+        <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}>
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="16" stroke="rgba(212,175,55,0.3)" strokeWidth="2"/>
+            <path d="M20 4 A16 16 0 0 1 36 20" stroke="#d4af37" strokeWidth="2" strokeLinecap="round"/>
           </svg>
         </motion.div>
       </div>
@@ -111,15 +96,12 @@ export default function DashboardPage({ params }: { params: { guestId: string } 
 
   if (error || !guest) {
     return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center px-4"
-        style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-      >
-        <p className="text-gray-600 font-lato mb-4">{error || 'Guest not found.'}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center px-4">
+        <p className="mb-4" style={{ color: '#e8d5b7', fontFamily: 'var(--font-lato)' }}>{error || 'Guest not found.'}</p>
         <button
           onClick={() => router.push('/identify')}
-          className="px-6 py-3 rounded-full text-white font-lato text-sm"
-          style={{ background: 'linear-gradient(135deg, #EC4899, #BE185D)' }}
+          className="px-6 py-3 rounded-full text-sm tracking-widest uppercase"
+          style={{ border: '1px solid rgba(212,175,55,0.5)', color: '#c9a882', fontFamily: 'var(--font-lato)' }}
         >
           Go Back
         </button>
@@ -128,131 +110,118 @@ export default function DashboardPage({ params }: { params: { guestId: string } 
   }
 
   const firstName = guest.name.split(' ')[0];
+  const guestStatus = guest.status ?? 'pending';
 
+  if (guestStatus === 'pending') {
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center px-4 py-12">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}
+          className="text-center max-w-sm w-full rounded-2xl px-8 py-12 space-y-6"
+          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(212,175,55,0.2)', backdropFilter: 'blur(12px)' }}>
+          {/* Clock icon */}
+          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto"
+            style={{ background: 'rgba(212,175,55,0.08)', border: '1px solid rgba(212,175,55,0.25)' }}>
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#d4af37" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <div>
+            <p className="text-xs tracking-widest uppercase mb-3" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>Request Received</p>
+            <h2 className="text-3xl font-bold mb-3" style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8' }}>
+              Hi {firstName}!
+            </h2>
+            <p className="text-sm leading-relaxed" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+              Your request to join the guest list is currently being reviewed. You will receive a WhatsApp message once a decision has been made.
+            </p>
+          </div>
+          <div style={{ width: '60px', height: '1px', background: 'rgba(212,175,55,0.3)', margin: '0 auto' }}/>
+          <p className="text-xs" style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}>Joseph &amp; Danielle · September 2026</p>
+          <button onClick={() => router.push('/')} className="text-xs tracking-widest uppercase hover:opacity-70 transition-opacity mt-2"
+            style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+            ← Back to Home
+          </button>
+        </motion.div>
+      </main>
+    );
+  }
+
+  if (guestStatus === 'rejected') {
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center px-4 py-12">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}
+          className="text-center max-w-sm w-full rounded-2xl px-8 py-12 space-y-6"
+          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(212,175,55,0.15)', backdropFilter: 'blur(12px)' }}>
+          {/* X icon */}
+          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto"
+            style={{ background: 'rgba(180,30,50,0.12)', border: '1px solid rgba(180,30,50,0.3)' }}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c0535a" strokeWidth="1.5" strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </div>
+          <div>
+            <p className="text-xs tracking-widest uppercase mb-3" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>We&apos;re Sorry</p>
+            <h2 className="text-3xl font-bold mb-3" style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8' }}>
+              Hi {firstName}
+            </h2>
+            <p className="text-sm leading-relaxed" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+              Unfortunately we are unable to accommodate your request at this time. We are hosting a very intimate gathering and space is limited.
+            </p>
+            <p className="text-sm mt-3 leading-relaxed" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+              If you believe this is an error, please reach out to Joseph or Danielle directly.
+            </p>
+          </div>
+          <div style={{ width: '60px', height: '1px', background: 'rgba(212,175,55,0.2)', margin: '0 auto' }}/>
+          <p className="text-xs" style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}>Joseph &amp; Danielle · September 2026</p>
+          <button onClick={() => router.push('/')} className="text-xs tracking-widest uppercase hover:opacity-70 transition-opacity mt-2"
+            style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+            ← Back to Home
+          </button>
+        </motion.div>
+      </main>
+    );
+  }
   return (
-    <main
-      className="min-h-screen relative overflow-hidden"
-      style={{ background: 'linear-gradient(160deg, #FDF6F0 0%, #FAF0E6 50%, #FDE8EE 100%)' }}
-    >
-      {/* Soft floral background */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.05]">
-        <svg className="w-full h-full" viewBox="0 0 800 900" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <pattern id="dash-floral" x="0" y="0" width="180" height="180" patternUnits="userSpaceOnUse">
-              <g transform="translate(90,90)">
-                {[0,45,90,135,180,225,270,315].map((angle, i) => (
-                  <ellipse
-                    key={i}
-                    cx={Math.cos((angle * Math.PI) / 180) * 25}
-                    cy={Math.sin((angle * Math.PI) / 180) * 25}
-                    rx="16" ry="9"
-                    fill="#EC4899"
-                    transform={`rotate(${angle}, ${Math.cos((angle * Math.PI) / 180) * 25}, ${Math.sin((angle * Math.PI) / 180) * 25})`}
-                  />
-                ))}
-                <circle cx="0" cy="0" r="9" fill="#FBBF24" />
-              </g>
-            </pattern>
-          </defs>
-          <rect width="800" height="900" fill="url(#dash-floral)" />
-        </svg>
-      </div>
+    <main className="min-h-screen relative overflow-hidden">
+      {/* Vignette */}
+      <div className="fixed inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse 90% 90% at 50% 40%, transparent 50%, rgba(10,2,5,0.5) 100%)', zIndex: 0 }}/>
+
 
       {/* Hero header */}
-      <div
-        className="relative pt-12 pb-16 px-6 text-center overflow-hidden"
-        style={{ background: 'linear-gradient(180deg, rgba(249,168,212,0.15) 0%, transparent 100%)' }}
-      >
-        {/* Corner florals */}
-        <div className="absolute top-0 left-0 opacity-25 pointer-events-none">
-          <svg width="140" height="140" viewBox="0 0 140 140" fill="none">
-            <path d="M0 0 Q70 10 90 50 Q110 90 50 100 Q-10 110 10 50 Q30 -10 0 0Z" fill="#F9A8D4" />
-            <circle cx="55" cy="50" r="16" fill="#FBBF24" opacity="0.5" />
-          </svg>
-        </div>
-        <div className="absolute top-0 right-0 opacity-25 pointer-events-none scale-x-[-1]">
-          <svg width="140" height="140" viewBox="0 0 140 140" fill="none">
-            <path d="M0 0 Q70 10 90 50 Q110 90 50 100 Q-10 110 10 50 Q30 -10 0 0Z" fill="#F9A8D4" />
-            <circle cx="55" cy="50" r="16" fill="#FBBF24" opacity="0.5" />
-          </svg>
-        </div>
-
-        {/* J & D monogram */}
-        <motion.div
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 200, delay: 0.1 }}
-          className="flex justify-center mb-4"
-        >
-          <div
-            className="w-16 h-16 rounded-full flex items-center justify-center font-playfair text-2xl text-white font-bold"
-            style={{
-              background: 'linear-gradient(135deg, #EC4899 0%, #BE185D 60%, #F59E0B 100%)',
-              boxShadow: '0 4px 20px rgba(236,72,153,0.4)',
-            }}
-          >
-            J&amp;D
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.2 }}
-        >
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <Sparkles size={18} className="text-amber-400" />
-            <h1 className="font-playfair text-3xl sm:text-4xl font-bold" style={{ color: '#BE185D' }}>
-              Welcome, {firstName}! 🎉
-            </h1>
-            <Sparkles size={18} className="text-amber-400" />
-          </div>
-          <p className="font-lato text-gray-500 text-sm tracking-wide mt-1">
-            Jade &amp; David · July 4, 2026
+      <div className="relative z-10 pt-12 pb-16 px-6 text-center" style={{ borderBottom: '1px solid rgba(201,185,154,0.15)' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }}>
+          <h1 className="text-3xl sm:text-4xl font-bold mb-1" style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8' }}>
+            Welcome, {firstName}
+          </h1>
+          <p className="text-sm tracking-widest uppercase" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+            Joseph &amp; Danielle · September 2026
           </p>
         </motion.div>
 
         <motion.div
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="flex items-center justify-center my-4"
-        >
-          <svg width="200" height="14" viewBox="0 0 200 14" fill="none">
-            <line x1="0" y1="7" x2="80" y2="7" stroke="#F9A8D4" strokeWidth="1" />
-            <circle cx="90" cy="7" r="4" fill="#FBBF24" />
-            <circle cx="100" cy="7" r="3" fill="#EC4899" />
-            <circle cx="110" cy="7" r="4" fill="#FBBF24" />
-            <line x1="120" y1="7" x2="200" y2="7" stroke="#F9A8D4" strokeWidth="1" />
-          </svg>
-        </motion.div>
+          initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.6, delay: 0.4 }}
+          className="mx-auto mt-5 mb-5"
+          style={{ width: '80px', height: '1px', background: 'rgba(212,175,55,0.4)' }}
+        />
 
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.6, delay: 0.5 }}
-          className="font-lato text-gray-600 text-base"
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
+          className="text-sm" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}
         >
           You are invited to the following events:
         </motion.p>
       </div>
 
       {/* Events section */}
-      <div className="relative z-10 px-4 pb-16 max-w-2xl mx-auto -mt-4">
+      <div className="relative z-10 px-4 pb-16 max-w-2xl mx-auto mt-8">
         {guest.events.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-3xl p-10 text-center"
-            style={{ boxShadow: '0 4px 40px rgba(190,24,93,0.08)' }}
+            className="rounded-2xl p-10 text-center"
+            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(212,175,55,0.2)' }}
           >
-            <svg width="60" height="60" viewBox="0 0 60 60" fill="none" className="mx-auto mb-4 opacity-40">
-              <circle cx="30" cy="30" r="28" stroke="#F9A8D4" strokeWidth="2" />
-              <path d="M20 30h20M30 20v20" stroke="#F9A8D4" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <p className="font-playfair text-xl text-gray-500">No events found</p>
-            <p className="font-lato text-sm text-gray-400 mt-2">
-              It seems you haven&apos;t been assigned to any events yet. Please contact us if you believe this is an error.
+            <p style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8', fontSize: '1.2rem' }}>No events assigned yet</p>
+            <p className="mt-2 text-sm" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+              Please contact Joseph or Danielle if you believe this is an error.
             </p>
           </motion.div>
         ) : (
@@ -268,77 +237,64 @@ export default function DashboardPage({ params }: { params: { guestId: string } 
                   initial={{ opacity: 0, y: 30 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5, delay: 0.15 * idx }}
-                  className="bg-white rounded-3xl overflow-hidden"
-                  style={{ boxShadow: '0 4px 40px rgba(190,24,93,0.08)' }}
+                  className="rounded-2xl overflow-hidden"
+                  style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(212,175,55,0.2)', backdropFilter: 'blur(8px)' }}
                 >
-                  {/* Card top accent */}
-                  <div
-                    className="h-1.5"
-                    style={{
-                      background: idx % 2 === 0
-                        ? 'linear-gradient(90deg, #F9A8D4, #EC4899, #FBBF24)'
-                        : 'linear-gradient(90deg, #FBBF24, #EC4899, #F9A8D4)',
-                    }}
-                  />
+                  {/* Gold accent top bar */}
+                  <div style={{ height: '2px', background: 'linear-gradient(90deg, transparent, #d4af37, transparent)' }}/>
 
                   <div className="p-6">
                     <div className="flex items-start justify-between gap-4 mb-4">
-                      {/* Event icon */}
-                      <div
-                        className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
-                        style={{ background: 'linear-gradient(135deg, #FDE8EE, #FAF0E6)' }}
-                      >
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                          {[0,60,120,180,240,300].map((angle, i) => (
-                            <ellipse
-                              key={i}
-                              cx={12 + Math.cos((angle * Math.PI) / 180) * 5}
-                              cy={12 + Math.sin((angle * Math.PI) / 180) * 5}
-                              rx="3.5" ry="2"
-                              fill={idx % 2 === 0 ? '#EC4899' : '#FBBF24'}
-                              transform={`rotate(${angle}, ${12 + Math.cos((angle * Math.PI) / 180) * 5}, ${12 + Math.sin((angle * Math.PI) / 180) * 5})`}
-                            />
-                          ))}
-                          <circle cx="12" cy="12" r="2.5" fill={idx % 2 === 0 ? '#BE185D' : '#F59E0B'} />
-                        </svg>
-                      </div>
-
                       {/* Status badge */}
-                      <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${cfg.bg} ${cfg.border} flex-shrink-0`}>
-                        <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
-                        <span className={`text-xs font-semibold font-lato tracking-wide ${cfg.text}`}>
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: 'rgba(212,175,55,0.1)', border: '1px solid rgba(212,175,55,0.25)' }}>
+                        <StatusIcon size={12} style={{ color: '#d4af37' }}/>
+                        <span className="text-xs tracking-wide" style={{ color: '#d4af37', fontFamily: 'var(--font-lato)' }}>
                           {cfg.label}
                         </span>
                       </div>
                     </div>
 
                     {/* Event name */}
-                    <h2 className="font-playfair text-xl font-bold text-gray-800 mb-2">
+                    <h2 className="text-xl font-bold mb-2" style={{ fontFamily: 'var(--font-playfair)', color: '#f5f0e8' }}>
                       {event.name}
                     </h2>
 
                     {/* Date */}
                     <div className="flex items-center gap-2 mb-5">
-                      <Calendar size={15} className="text-rose-400 flex-shrink-0" />
-                      <span className="text-sm text-gray-500 font-lato">{formatDate(event.date)}</span>
+                      <Calendar size={14} style={{ color: '#c9a882' }}/>
+                      <span className="text-sm" style={{ color: '#c9a882', fontFamily: 'var(--font-lato)' }}>
+                        {event.slug === 'ceremony' ? 'Portugal · Date to be confirmed' : formatDate(event.date)}
+                      </span>
                     </div>
 
                     {/* CTA */}
-                    <Link
-                      href={`/event/${event.slug}?guestId=${guest.id}`}
-                      className="flex items-center justify-between w-full px-5 py-3.5 rounded-2xl text-white font-lato font-semibold text-sm tracking-wide transition-all group"
-                      style={{
-                        background: idx % 2 === 0
-                          ? 'linear-gradient(135deg, #EC4899, #BE185D)'
-                          : 'linear-gradient(135deg, #FBBF24, #F59E0B)',
-                        boxShadow: idx % 2 === 0
-                          ? '0 4px 16px rgba(236,72,153,0.3)'
-                          : '0 4px 16px rgba(251,191,36,0.3)',
-                      }}
-                    >
-                      View Details &amp; RSVP
-                      <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
-                    </Link>
+                    {event.slug === 'ceremony' ? (
+                      <div
+                        className="w-full px-5 py-3.5 rounded-full text-sm tracking-widest uppercase text-center"
+                        style={{
+                          background: 'rgba(212,175,55,0.08)',
+                          border: '1px solid rgba(212,175,55,0.25)',
+                          color: '#c9a882',
+                          fontFamily: 'var(--font-lato)',
+                        }}
+                      >
+                        Details to be communicated
+                      </div>
+                    ) : (
+                      <Link
+                        href={`/event/${event.slug}?guestId=${guest.id}`}
+                        className="flex items-center justify-between w-full px-5 py-3.5 rounded-full text-sm font-semibold tracking-widest uppercase transition-all group"
+                        style={{
+                          background: 'linear-gradient(135deg, #d4af37 0%, #b8922a 100%)',
+                          color: '#2d0a11',
+                          fontFamily: 'var(--font-lato)',
+                          boxShadow: '0 4px 20px rgba(212,175,55,0.25)',
+                        }}
+                      >
+                        View Details &amp; RSVP
+                        <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                      </Link>
+                    )}
                   </div>
                 </motion.div>
               );
@@ -351,9 +307,10 @@ export default function DashboardPage({ params }: { params: { guestId: string } 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.8 }}
-          className="text-center text-xs text-gray-400 font-lato mt-10 tracking-widest uppercase"
+          className="text-center text-xs mt-10 tracking-widest uppercase"
+          style={{ color: '#6b4a3a', fontFamily: 'var(--font-lato)' }}
         >
-          ✦ Jade &amp; David · July 4, 2026 ✦
+          Joseph &amp; Danielle &nbsp;&middot;&nbsp; September 2026
         </motion.p>
       </div>
     </main>

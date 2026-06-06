@@ -9,9 +9,12 @@ datasource db {
 
 model Guest {
   id                      String   @id @default(uuid())
+  first_name              String   @default("")
+  last_name               String   @default("")
   name                    String
   phone_number            String
   email                   String?
+  status                  String   @default("pending")
   invited_to_engagement   Boolean  @default(false)
   invited_to_ceremony     Boolean  @default(false)
   invited_to_reception    Boolean  @default(false)
@@ -34,6 +37,7 @@ model Event {
   description           String
   dress_code            String?
   cover_image           String?
+  google_maps_url       String?
 
   rsvps                 RSVP[]
 

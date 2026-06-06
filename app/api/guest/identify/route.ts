@@ -26,12 +26,23 @@ export async function POST(req: NextRequest) {
       guest = await prisma.guest.findUnique({ where: { unique_token: token } });
     } else if (phone_number) {
       const normalized = normalizePhone(phone_number);
+      // Try exact normalized match first
       guest = await prisma.guest.findFirst({ where: { phone_number: normalized } });
+
+      // Fallback: match by last 9 digits (handles country code mismatches e.g. Ghana vs Nigeria prefix)
+      if (!guest) {
+        const rawDigits = phone_number.replace(/\D/g, '');
+        const tail = rawDigits.slice(-9);
+        if (tail.length >= 8) {
+          const allGuests = await prisma.guest.findMany();
+          guest = allGuests.find(g => g.phone_number.replace(/\D/g, '').endsWith(tail)) ?? null;
+        }
+      }
     }
 
     if (!guest) {
       return NextResponse.json(
-        { error: "We couldn't find your invitation. Please check your number or contact Jade & David." },
+        { error: "We couldn't find your invitation. Please check your number and try again." },
         { status: 404 }
       );
     }
